@@ -6,6 +6,7 @@ local _, ns = ...
 
 local C = ns.C
 local Theme = ns.Theme
+local L = ns.L
 
 local MODAL_WIDTH = 460
 local MODAL_HEIGHT = 360
@@ -19,11 +20,12 @@ local modal
 local activeTab = 1
 local currentContent = ""
 local isImportMode = false
+local importKind = "locked"
 
 -- ─── Tab System ──────────────────────────────────────────────────────────────
 
 local tabButtons = {}
-local TAB_LABELS = { "String" }
+local TAB_LABELS = { L("EXPORT_TAB_STRING") }
 
 local function updateTabs()
     for i, btn in ipairs(tabButtons) do
@@ -233,7 +235,7 @@ local function createExportModal()
     footer:SetPoint("BOTTOMRIGHT", 0, 0)
 
     -- Copy/Import action button
-    local actionBtn = Theme.CreatePrimaryButton(footer, 100, 34, "Copy",
+    local actionBtn = Theme.CreatePrimaryButton(footer, 100, 34, L("EXPORT_COPY"),
         "Interface\\AddOns\\Disenqueue\\icons\\copy")
     actionBtn:SetPoint("RIGHT", footer, "RIGHT", -14, 0)
     modal._actionBtn = actionBtn
@@ -259,11 +261,11 @@ end
 
 -- ─── Show Export ─────────────────────────────────────────────────────────────
 
-local function showExport(content, itemCount)
+local function showExport(content, itemCount, title)
     if not modal then createExportModal() end
 
     if not (ns.HasCapability and ns.HasCapability("encodingUtil")) then
-        ns.Chat("Import/Export is not available on this client version.")
+        ns.Chat(L("CORE_IMPORT_EXPORT_UNAVAILABLE"))
         return
     end
 
@@ -273,22 +275,22 @@ local function showExport(content, itemCount)
     updateTabs()
     modal._tabRow:Hide()
 
-    modal._titleText:SetText("Export Locked List")
+    modal._titleText:SetText(title or L("EXPORT_TITLE"))
     modal._codeBlock:SetText(currentContent)
     modal._codeBlock:SetCursorPosition(0)
     modal._codeBlock:EnableKeyboard(true)
 
     if itemCount and itemCount > 0 then
-        modal._countHint:SetText(itemCount .. " items")
+        modal._countHint:SetText(L("EXPORT_COUNT_ITEMS", itemCount))
     else
         modal._countHint:SetText("")
     end
 
-    modal._actionBtn:SetLabel("Copy")
+    modal._actionBtn:SetLabel(L("EXPORT_COPY"))
     modal._actionBtn:SetScript("OnClick", function()
         modal._codeBlock:SetFocus()
         modal._codeBlock:HighlightText()
-        modal._statusLabel:SetText("Ctrl+C to copy")
+        modal._statusLabel:SetText(L("EXPORT_COPY_HINT"))
         C_Timer.After(3, function()
             if modal and modal._statusLabel then
                 modal._statusLabel:SetText("")
@@ -302,39 +304,45 @@ end
 
 -- ─── Show Import ─────────────────────────────────────────────────────────────
 
-local function showImport()
+local function showImport(kind)
     if not modal then createExportModal() end
 
     if not (ns.HasCapability and ns.HasCapability("encodingUtil")) then
-        ns.Chat("Import/Export is not available on this client version.")
+        ns.Chat(L("CORE_IMPORT_EXPORT_UNAVAILABLE"))
         return
     end
 
     isImportMode = true
+    importKind = kind or "locked"
     currentContent = ""
     activeTab = 1
     updateTabs()
     modal._tabRow:Hide()
 
-    modal._titleText:SetText("Import Locked List")
+    modal._titleText:SetText(importKind == "settings" and L("EXPORT_IMPORT_PRESET_TITLE") or L("EXPORT_IMPORT_TITLE"))
     modal._codeBlock:SetText("")
     modal._codeBlock:EnableKeyboard(true) -- editable in import mode
     modal._codeBlock:SetFocus()
-    modal._countHint:SetText("Paste your exported string below")
+    modal._countHint:SetText(L("EXPORT_PASTE_HINT"))
 
-    modal._actionBtn:SetLabel("Import")
+    modal._actionBtn:SetLabel(L("EXPORT_IMPORT"))
     modal._actionBtn:SetScript("OnClick", function()
         local text = modal._codeBlock:GetText()
         if text and text ~= "" then
-            local ok, message = ns.ImportLockedList(text)
+            local ok, message
+            if importKind == "settings" then
+                ok, message = ns.ImportSettings(text)
+            else
+                ok, message = ns.ImportLockedList(text)
+            end
             if ok then
-                modal._statusLabel:SetText(message or "Import complete")
+                modal._statusLabel:SetText(message or L("EXPORT_IMPORT_COMPLETE"))
                 modal._codeBlock:SetText("")
                 C_Timer.After(2, function()
                     if modal then modal:Hide() end
                 end)
             else
-                modal._statusLabel:SetText(message or "Invalid format")
+                modal._statusLabel:SetText(message or L("EXPORT_INVALID_FORMAT"))
                 modal._statusLabel:SetTextColor(C.danger.r, C.danger.g, C.danger.b)
                 C_Timer.After(2, function()
                     if modal and modal._statusLabel then
@@ -356,10 +364,10 @@ ns.RegisterCallback("ADDON_LOADED", function()
     -- Pre-create modal on load (lazy pattern still works, but faster open)
 end)
 
-ns.RegisterCallback("SHOW_EXPORT", function(content, itemCount)
-    showExport(content, itemCount)
+ns.RegisterCallback("SHOW_EXPORT", function(content, itemCount, title)
+    showExport(content, itemCount, title)
 end)
 
-ns.RegisterCallback("SHOW_IMPORT", function()
-    showImport()
+ns.RegisterCallback("SHOW_IMPORT", function(kind)
+    showImport(kind)
 end)

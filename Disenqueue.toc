@@ -1,26 +1,37 @@
-## Interface: 120005
+## Interface: 120107, 120200, 50504
 ## Title: Disenqueue
 ## Notes: Queue disenchantable bag items and process one per wheel/input action. Also supports the lesser professions (Prospecting & Milling).
 ## Author: Joe Tomkinson (Grimmvöcare - Bronzebeard)
-## Version: 1.1.2
+## Version: 1.2.0
 ## SavedVariables: DisenqueueDB
+## SavedVariablesPerCharacter: DisenqueueCharacterDB
 ## IconTexture: Interface\AddOns\Disenqueue\logos\logo
 
-Bindings.xml
-
 core/Compat.lua
+core/Locale.lua
+locales/enUS.lua
+locales/deDE.lua
 
 lib/APIAdapter.lua
 adapters/retail.lua
 adapters/mop.lua
 
 core/Core.lua
+core/Eligibility.lua
+core/Values.lua
+core/Queue.lua
+core/Processing.lua
+core/Presets.lua
+core/BagClicks.lua
+core/Commands.lua
+core/Events.lua
 
 lib/Theme.lua
 lib/SlotMap.lua
 lib/Settings.lua
 
 ui/Main.lua
+ui/History.lua
 ui/Locked.lua
 ui/Export.lua
 ui/Minimap.lua

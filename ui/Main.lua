@@ -6,6 +6,7 @@ local _, ns = ...
 
 local C = ns.C
 local Theme = ns.Theme
+local L = ns.L
 
 -- Layout constants
 local FRAME_WIDTH = 420
@@ -71,7 +72,7 @@ local function createRow(parent, index)
 
     -- Lock toggle button (24x24)
     local lockBtn = Theme.CreateIconButton(row, 24,
-        "Interface\\AddOns\\Disenqueue\\icons\\lock-open", C.textDim, "Lock Item")
+        "Interface\\AddOns\\Disenqueue\\icons\\lock-open", C.textDim, L("UI_LOCK_ITEM"))
     lockBtn:SetPoint("RIGHT", row, "RIGHT", -38, 0)
     lockBtn:SetScript("OnClick", function()
         if ns.isProcessing then return end
@@ -82,7 +83,7 @@ local function createRow(parent, index)
 
     -- Hide/eye toggle button (24x24)
     local hideBtn = Theme.CreateIconButton(row, 24,
-        "Interface\\AddOns\\Disenqueue\\icons\\eye-off", C.textDim, "Hide from Queue")
+        "Interface\\AddOns\\Disenqueue\\icons\\eye-off", C.textDim, L("UI_HIDE_ITEM"))
     hideBtn:SetPoint("RIGHT", row, "RIGHT", -10, 0)
     hideBtn:SetScript("OnClick", function()
         if ns.isProcessing then return end
@@ -96,7 +97,7 @@ local function createRow(parent, index)
     local channelLabel = row:CreateFontString(nil, "OVERLAY")
     channelLabel:SetFontObject(ns.Font.SlotLabel)
     channelLabel:SetPoint("TOPLEFT", nameStr, "BOTTOMLEFT", 0, -3)
-    channelLabel:SetText("CHANNELING\226\128\166")
+    channelLabel:SetText(L("UI_CHANNELING"))
     channelLabel:SetTextColor(C.violetHi.r, C.violetHi.g, C.violetHi.b)
     channelLabel:Hide()
     row._channelLabel = channelLabel
@@ -105,7 +106,7 @@ local function createRow(parent, index)
     local dustedLabel = row:CreateFontString(nil, "OVERLAY")
     dustedLabel:SetFontObject(ns.Font.SlotLabel)
     dustedLabel:SetPoint("TOPLEFT", nameStr, "BOTTOMLEFT", 0, -3)
-    dustedLabel:SetText("DUSTED")
+    dustedLabel:SetText(L("UI_DUSTED"))
     dustedLabel:SetTextColor(C.textMute.r, C.textMute.g, C.textMute.b)
     dustedLabel:Hide()
     row._dustedLabel = dustedLabel
@@ -237,8 +238,6 @@ end
 
 -- ─── List Refresh ────────────────────────────────────────────────────────────
 
-local doneCount = 0 -- tracks how many items have been processed in this session
-
 local function refreshList()
     local queue = ns.queue
 
@@ -248,19 +247,27 @@ local function refreshList()
     end
     if mainFrame._lockedChip then
         local lockCount = 0
-        for _ in pairs(DisenqueueDB.protectedItemIDs) do lockCount = lockCount + 1 end
+        for _ in pairs(ns.GetProtectedItemIDs()) do lockCount = lockCount + 1 end
         mainFrame._lockedChip:Update(lockCount, "LOCKED")
     end
     if mainFrame._dustEst then
-        local est = ns.GetDustEstimate()
-        if est > 0 then
-            mainFrame._dustEst:SetText("~ " .. ns.FormatGold(est) .. " dust est.")
-            mainFrame._dustEst:Show()
-            mainFrame._dustIcon:Show()
-        else
-            mainFrame._dustEst:Hide()
-            mainFrame._dustIcon:Hide()
+        -- One estimate per line. TSM's Destroy value replaces the rough built-in guess.
+        local lines = {}
+        local function addValue(copper, label)
+            if copper and copper > 0 then
+                lines[#lines + 1] = "~ " .. ns.FormatGold(copper) .. " " .. label
+            end
         end
+        local destroyValue = ns.GetQueueValueEstimate("Destroy")
+        if destroyValue then
+            addValue(destroyValue, L("UI_DESTROY_ESTIMATE"))
+        else
+            addValue(ns.GetDustEstimate(), L("UI_DUST_ESTIMATE"))
+        end
+        addValue(ns.GetQueueValueEstimate("DBMarket"), L("UI_MARKET_ESTIMATE"))
+        mainFrame._dustEst:SetText(table.concat(lines, "\n"))
+        mainFrame._dustEst:SetShown(#lines > 0)
+        mainFrame._dustIcon:SetShown(#lines > 0)
     end
 
     -- Update progress strip (processing mode)
@@ -325,13 +332,13 @@ local function refreshList()
         local dataIndex = i + scrollOffset
         if dataIndex <= #queue then
             local entry = queue[dataIndex]
-            local itemIcon = entry.itemID and GetItemIcon(entry.itemID)
+            local itemIcon = entry.itemID and ns.APIAdapter.GetItemIcon(entry.itemID)
             row._iconTile:SetIcon(itemIcon or "Interface\\Icons\\INV_Misc_QuestionMark")
 
             -- Quality color
             local r, g, b = 1, 1, 1
             if entry.itemID then
-                local _, _, itemQuality = GetItemInfo(entry.itemID)
+                local itemQuality = entry.quality
                 if itemQuality and ITEM_QUALITY_COLORS[itemQuality] then
                     local qc = ITEM_QUALITY_COLORS[itemQuality]
                     if qc.color then
@@ -358,7 +365,7 @@ local function refreshList()
             row._dataIndex = dataIndex
 
             -- Determine row state during processing
-            if ns.isProcessing then
+            if ns.isProcessing and not ns.isPaused then
                 if dataIndex == 1 then
                     setRowState(row, "active")
                 else
@@ -404,11 +411,11 @@ local function updateCastBar()
     castBarFrame._fill:SetWidth(math.max(trackWidth * progress, 1))
 
     local remaining = math.max(duration - elapsed, 0)
-    local spellLabel = "DISENCHANT"
+    local spellLabel = L("UI_DISENCHANT")
     if #ns.queue > 0 then
         local mode = ns.queue[1].mode
-        if mode == ns.MODE_PROSPECT then spellLabel = "PROSPECT"
-        elseif mode == ns.MODE_MILL then spellLabel = "MILL" end
+        if mode == ns.MODE_PROSPECT then spellLabel = L("UI_PROSPECT")
+        elseif mode == ns.MODE_MILL then spellLabel = L("UI_MILL") end
     end
     castBarFrame._label:SetText(("%s \194\183 %.1fs"):format(spellLabel, remaining))
 end
@@ -421,6 +428,17 @@ local function createMainFrame()
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     frame:SetMovable(true)
     frame:EnableMouse(true)
+    frame:EnableKeyboard(true)
+    if frame.SetPropagateKeyboardInput then
+        frame:SetPropagateKeyboardInput(true)
+    end
+    frame:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" then
+            self:Hide()
+        elseif key == "ENTER" and not ns.isProcessing and #ns.queue > 0 then
+            ns.StartProcessing()
+        end
+    end)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", function(self)
@@ -455,7 +473,7 @@ local function createMainFrame()
     -- Title text
     local titleText = titleBar:CreateFontString(nil, "OVERLAY")
     titleText:SetFontObject(ns.Font.Title)
-    titleText:SetText("Disenqueue")
+    titleText:SetText(L("UI_TITLE"))
     titleText:SetPoint("LEFT", logoIcon, "RIGHT", 10, 0)
 
     -- Version
@@ -466,7 +484,7 @@ local function createMainFrame()
 
     -- Close button
     local closeBtn = Theme.CreateIconButton(titleBar, 26,
-        "Interface\\AddOns\\Disenqueue\\icons\\close", C.danger)
+        "Interface\\AddOns\\Disenqueue\\icons\\close", C.danger, L("UI_CLOSE"))
     closeBtn:SetPoint("RIGHT", titleBar, "RIGHT", -14, 0)
     closeBtn:SetScript("OnClick", function()
         if ns.isProcessing then ns.StopProcessing() end
@@ -478,7 +496,7 @@ local function createMainFrame()
 
     -- Lock panel toggle button
     local lockPanelBtn = Theme.CreateIconButton(titleBar, 26,
-        "Interface\\AddOns\\Disenqueue\\icons\\lock-closed", C.warning)
+        "Interface\\AddOns\\Disenqueue\\icons\\lock-closed", C.warning, L("UI_LOCKED_ITEMS"))
     lockPanelBtn:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
     lockPanelBtn:SetScript("OnClick", function()
         local panel = _G.WDQ_LockedPanel
@@ -492,10 +510,19 @@ local function createMainFrame()
         end
     end)
 
+    -- Session history toggle button
+    local historyBtn = Theme.CreateIconButton(titleBar, 26,
+        "Interface\\AddOns\\Disenqueue\\icons\\scroll", C.violetHi,
+        L("UI_HISTORY"))
+    historyBtn:SetPoint("RIGHT", lockPanelBtn, "LEFT", -4, 0)
+    historyBtn:SetScript("OnClick", function()
+        if ns.ToggleHistoryPanel then ns.ToggleHistoryPanel() end
+    end)
+
     -- Settings button
     local settingsBtn = Theme.CreateIconButton(titleBar, 26,
-        "Interface\\AddOns\\Disenqueue\\icons\\cog", C.textDim)
-    settingsBtn:SetPoint("RIGHT", lockPanelBtn, "LEFT", -4, 0)
+        "Interface\\AddOns\\Disenqueue\\icons\\cog", C.textDim, L("UI_SETTINGS"))
+    settingsBtn:SetPoint("RIGHT", historyBtn, "LEFT", -4, 0)
     settingsBtn:SetScript("OnClick", function()
         if _G.WDQ_SettingsCategory then
             Settings.OpenToCategory(_G.WDQ_SettingsCategory:GetID())
@@ -510,12 +537,12 @@ local function createMainFrame()
     frame._metaStrip = metaStrip
 
     -- Queued chip
-    local queuedChip = Theme.CreateChip(metaStrip, 0, "QUEUED", C.violet)
+    local queuedChip = Theme.CreateChip(metaStrip, 0, L("UI_QUEUED"), C.violet)
     queuedChip:SetPoint("LEFT", 14, 0)
     frame._queuedChip = queuedChip
 
     -- Locked chip
-    local lockedChip = Theme.CreateChip(metaStrip, 0, "LOCKED", C.warning)
+    local lockedChip = Theme.CreateChip(metaStrip, 0, L("UI_LOCKED"), C.warning)
     lockedChip:SetPoint("LEFT", queuedChip, "RIGHT", 8, 0)
     frame._lockedChip = lockedChip
 
@@ -523,6 +550,7 @@ local function createMainFrame()
     local dustEst = metaStrip:CreateFontString(nil, "OVERLAY")
     dustEst:SetFontObject(ns.Font.Mono)
     dustEst:SetPoint("RIGHT", metaStrip, "RIGHT", -32, 0)
+    dustEst:SetJustifyH("RIGHT")
     dustEst:SetTextColor(C.textDim.r, C.textDim.g, C.textDim.b)
     dustEst:Hide()
     frame._dustEst = dustEst
@@ -553,7 +581,7 @@ local function createMainFrame()
     -- "PROCESSING" label
     local procLabel = progressStrip:CreateFontString(nil, "OVERLAY")
     procLabel:SetFontObject(ns.Font.SlotLabel)
-    procLabel:SetText("PROCESSING")
+    procLabel:SetText(L("UI_PROCESSING"))
     procLabel:SetTextColor(C.textMute.r, C.textMute.g, C.textMute.b)
     procLabel:SetPoint("TOPLEFT", 14, -8)
 
@@ -622,7 +650,7 @@ local function createMainFrame()
     local emptyText = listArea:CreateFontString(nil, "OVERLAY")
     emptyText:SetFontObject(ns.Font.BodyRegular)
     emptyText:SetPoint("CENTER", listArea, "CENTER", 0, 0)
-    emptyText:SetText("Queue empty\nClick 'Scan Bags' to find disenchantable items")
+    emptyText:SetText(L("UI_QUEUE_EMPTY"))
     emptyText:SetTextColor(C.textMute.r, C.textMute.g, C.textMute.b)
     emptyText:SetJustifyH("CENTER")
     frame._emptyText = emptyText
@@ -665,7 +693,7 @@ local function createMainFrame()
     hintRow:Hide()
     frame._hintRow = hintRow
 
-    local shiftPill = Theme.CreateKbdPill(hintRow, "shift")
+    local shiftPill = Theme.CreateKbdPill(hintRow, L("UI_SHIFT"))
     shiftPill:SetPoint("RIGHT", hintRow, "CENTER", -30, 0)
 
     local plusText = hintRow:CreateFontString(nil, "OVERLAY")
@@ -674,19 +702,19 @@ local function createMainFrame()
     plusText:SetTextColor(C.violetHi.r, C.violetHi.g, C.violetHi.b)
     plusText:SetPoint("LEFT", shiftPill, "RIGHT", 4, 0)
 
-    local scrollPill = Theme.CreateKbdPill(hintRow, "scroll")
+    local scrollPill = Theme.CreateKbdPill(hintRow, L("UI_SCROLL"))
     scrollPill:SetPoint("LEFT", plusText, "RIGHT", 4, 0)
 
     local browseText = hintRow:CreateFontString(nil, "OVERLAY")
     browseText:SetFontObject(ns.Font.Kbd)
-    browseText:SetText("to browse")
+    browseText:SetText(L("UI_TO_BROWSE"))
     browseText:SetTextColor(C.violetHi.r, C.violetHi.g, C.violetHi.b)
     browseText:SetPoint("LEFT", scrollPill, "RIGHT", 6, 0)
 
     -- Button row: Scan Bags (ghost) + Start (primary)
     local btnWidth = (FRAME_WIDTH - 14 * 2 - 8) / 2
 
-    local scanBtn = Theme.CreateGhostButton(idleFooter, btnWidth, 36, "Scan Bags",
+    local scanBtn = Theme.CreateGhostButton(idleFooter, btnWidth, 36, L("UI_SCAN_BAGS"),
         "Interface\\AddOns\\Disenqueue\\icons\\search")
     scanBtn:SetPoint("BOTTOMLEFT", idleFooter, "BOTTOMLEFT", 14, 14)
     scanBtn:SetScript("OnClick", function()
@@ -694,7 +722,7 @@ local function createMainFrame()
     end)
     frame._scanBtn = scanBtn
 
-    local startBtn = Theme.CreatePrimaryButton(idleFooter, btnWidth, 36, "Start",
+    local startBtn = Theme.CreatePrimaryButton(idleFooter, btnWidth, 36, L("UI_START"),
         "Interface\\AddOns\\Disenqueue\\icons\\arrow-right")
     startBtn:SetPoint("BOTTOMRIGHT", idleFooter, "BOTTOMRIGHT", -14, 14)
     startBtn:SetScript("OnClick", function()
@@ -763,11 +791,12 @@ local function createMainFrame()
     -- Bottom row: hint + Stop button
     local procHint = procFooter:CreateFontString(nil, "OVERLAY")
     procHint:SetFontObject(ns.Font.Kbd)
-    procHint:SetText("Scroll for next")
+    procHint:SetText(L("UI_SCROLL_FOR_NEXT"))
     procHint:SetTextColor(C.textGhost.r, C.textGhost.g, C.textGhost.b)
     procHint:SetPoint("BOTTOMLEFT", procFooter, "BOTTOMLEFT", 14, 14)
+    frame._procHint = procHint
 
-    local stopBtn = Theme.CreateDangerButton(procFooter, 80, 30, "Stop",
+    local stopBtn = Theme.CreateDangerButton(procFooter, 80, 30, L("UI_STOP"),
         "Interface\\AddOns\\Disenqueue\\icons\\stop")
     stopBtn:SetPoint("BOTTOMRIGHT", procFooter, "BOTTOMRIGHT", -14, 10)
     stopBtn:SetScript("OnClick", function()
@@ -848,7 +877,7 @@ local function createMainFrame()
     -- Auto-scan when frame becomes visible
     frame:SetScript("OnShow", function()
         C_Timer.After(0.1, function()
-            ns.RebuildQueue()
+            if not ns.isProcessing then ns.RebuildQueue() end
         end)
     end)
 
@@ -885,7 +914,9 @@ ns.RegisterCallback("STATE_CHANGED", function()
     if ns.isProcessing then
         -- Disable mouse wheel on frame so override binding captures scroll
         mainFrame:EnableMouseWheel(false)
-        doneCount = 0
+        if mainFrame._procHint then
+            mainFrame._procHint:SetText(ns.isPaused and L("UI_PAUSED_COMBAT") or L("UI_SCROLL_FOR_NEXT"))
+        end
     else
         mainFrame:EnableMouseWheel(true)
     end

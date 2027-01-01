@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.2.0] — 2027-01-01
+
+- Importing preset settings works. Every import was rejected as an invalid format before.
+- Imported settings and locked lists are checked first, and nothing is saved if a setting is invalid.
+- Gold amounts are correct. Amounts from TSM would have been shown far too high.
+- TSM values are found again, count whole stacks, and include TSM's `Destroy` value next to `DBMarket`.
+- Ore and herbs in the Retail reagent bag are scanned.
+- Item-level filters and sorting use the item's upgraded level.
+- Hidden items stay hidden until you log out or reload. `/wdq unhide` brings them back.
+- `/wdq next` readies the process key for one item, then stops.
+- Progress and the time estimate carry on correctly after combat.
+- The process key is released when the queue runs empty because items were skipped or removed.
+- The equipment-change safety stop no longer calls a function that fails on Classic MoP.
+- Unsupported clients show one message instead of a series of errors.
+- One download now covers Retail, PTR, and Classic MoP.
+- Split `Core.lua` into smaller files, and added tests, linting, a check for removed game APIs, and automated releases.
+
+## [1.1.4] — 2027-01-01
+
+- Fixed bag scanning on Retail 12.1.5 and later, where the `GetItemInfo` and `GetItemIcon` globals no longer exist.
+- The process key is released and the secure button disarmed as soon as combat starts.
+- A failed cast can no longer equip or use the queued item.
+- Items are only auto-locked when the game rejects the item itself. Interrupted casts are ignored, and other failures skip the item until the next scan.
+- Late-loading item data no longer rebuilds the queue or discards manual changes, and retries are limited.
+- Rings, necklaces, trinkets, and relics are no longer treated as uncollected appearances, and the appearance check no longer hides all gear on Classic MoP.
+- The process key now works when "cast on key down" is turned off.
+- Updated interface versions: Retail `120107`, PTR `120200`, Classic MoP `50504`.
+
+## [1.1.3] — Retail Midnight compatibility and safety controls
+
+- Updated Retail and PTR packaging to interface `120100` for Midnight 12.1.0.
+- Added adapter-backed Retail item GUIDs, item-data retries, localized spell resolution, and defensive API guards.
+- Added default-on protection for uncollected appearances, with an explicit opt-out setting.
+- Added item-level, equipment-slot, current-expansion, appearance, bind, refund, and tooltip safety filters.
+- Added account-wide or character-specific protection scopes and queue sorting.
+- Added combat pause/resume, secure attribute deferral, and bag movement reconciliation.
+- Added named filter presets, encoded preset import/export, session statistics, and bounded processing history.
+- Added optional TSM `DBMarket` queue estimates.
+- Added localization bootstrap files and an executable source/package validator.
+- Tailoring/unraveling remains intentionally deferred.
+
 ## [1.1.0] — 2025-05-28
 
 I know that AI is a bit of a loaded term when it comes to communities we care about, I want to be transparent that as a software engineer as my day job, I do fold the use of Github Copilot into my workflows typically. I used it for elements of this add-on. Mainly from a learning perspective, I've never quite had the time to really dig into WoW's API and Lua, so I leaned on it to help me understand how to do certain things in the WoW environment. I also used it to help generate some boilerplate code for the UI, and to help me refactor the original monolithic file into a more modular structure. That being said, I wrote the overall architecture and design of the add-on myself, and I did all of the testing and debugging. I also wrote all of the documentation and comments. So while I did use AI as a tool in my development process, I don't think it would be accurate to say that this add-on was "created by AI". It was created by me, with the help of AI as a tool.

@@ -27,6 +27,7 @@ local function safeAtan2(y, x)
 end
 
 local function createMinimapButton()
+    local L = ns.L
     -- Named globally so button-collector addons (e.g. EnhancedQoL Button Sink) can discover it
     local minimapBtn = CreateFrame("Button", "WDQ_MinimapButton", Minimap)
     minimapBtn:SetSize(32, 32)
@@ -97,10 +98,10 @@ local function createMinimapButton()
     -- Tooltip
     minimapBtn:SetScript("OnEnter", function(self)
         ns.AnchorTooltip(self)
-        GameTooltip:AddLine("Disenqueue")
-        GameTooltip:AddLine("Click: Toggle queue window", 1, 1, 1)
-        GameTooltip:AddLine("Alt+Click bag items to add to queue", 1, 1, 1)
-        GameTooltip:AddLine("Drag to reposition", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(L("UI_TITLE"))
+        GameTooltip:AddLine(L("MINIMAP_CLICK_HELP"), 1, 1, 1)
+        GameTooltip:AddLine(L("MINIMAP_ALT_CLICK_HELP"), 1, 1, 1)
+        GameTooltip:AddLine(L("MINIMAP_DRAG_HELP"), 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
     minimapBtn:SetScript("OnLeave", function()

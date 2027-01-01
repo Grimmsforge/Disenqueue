@@ -1,0 +1,20 @@
+# Read by the BigWigs packager (https://github.com/BigWigsMods/packager), which builds and
+# uploads releases. scripts/build.ps1 makes the same package locally.
+package-as: Disenqueue
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - README.md
+  - docs
+  - scripts
+  - tests
+  - dist
+  - icons/*.png
+  - icons/*.svg
+  - icons/*.psd
+  - logos/*.png
+  - logos/*.svg
+  - logos/*.psd

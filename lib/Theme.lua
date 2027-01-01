@@ -318,7 +318,7 @@ function Theme.CreateResizeGrip(frame, minHeight, maxHeight, onResizing, onResiz
     grip:RegisterForDrag("LeftButton")
     grip:SetScript("OnDragStart", function()
         -- Ensure TOPLEFT anchor so StartSizing("BOTTOM") only moves the bottom edge.
-        local point, _, relPoint, xOfs, yOfs = frame:GetPoint(1)
+        local point, _, relPoint = frame:GetPoint(1)
         if point ~= "TOPLEFT" or relPoint ~= "BOTTOMLEFT" then
             local top = frame:GetTop()
             local left = frame:GetLeft()
