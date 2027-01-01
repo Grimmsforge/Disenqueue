@@ -11,6 +11,7 @@ local C_Spell = rawget(_G, "C_Spell")
 local C_Container = rawget(_G, "C_Container")
 local ItemLocation = rawget(_G, "ItemLocation")
 local C_Item = rawget(_G, "C_Item")
+local C_TransmogCollection = rawget(_G, "C_TransmogCollection")
 local WOW_PROJECT_ID = rawget(_G, "WOW_PROJECT_ID")
 local WOW_PROJECT_MAINLINE = rawget(_G, "WOW_PROJECT_MAINLINE")
 local WOW_PROJECT_CLASSIC = rawget(_G, "WOW_PROJECT_CLASSIC")
@@ -74,6 +75,8 @@ ns.Capabilities = {
     cSpellNamespace = C_Spell and C_Spell.IsSpellUsable ~= nil and C_Spell.GetSpellCooldown ~= nil,
     cContainerNamespace = C_Container and C_Container.GetContainerNumSlots ~= nil,
     itemLocationAPI = ItemLocation ~= nil and C_Item ~= nil,
+    transmogAPI = C_TransmogCollection ~= nil
+        and C_TransmogCollection.PlayerHasTransmogByItemInfo ~= nil,
 }
 
 function ns.HasCapability(name)

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # A game patch can remove an API without any change here.
+    - cron: "0 6 * * 3"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Lua 5.1 and luacheck
+        env:
+          LUACHECK_URL: https://github.com/lunarmodules/luacheck/releases/download/v1.2.0/luacheck
+          LUACHECK_SHA256: d68da17fca0697d9e2fb04201f3884abd259fa558b3a449bccaed47f1390defc
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq lua5.1
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/luacheck" "$LUACHECK_URL"
+          echo "$LUACHECK_SHA256  $RUNNER_TEMP/luacheck" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/luacheck"
+
+      - name: Lint
+        run: '"$RUNNER_TEMP/luacheck" .'
+
+      - name: Test
+        if: success() || failure()
+        run: lua5.1 tests/run.lua
+
+      - name: Check for removed game APIs
+        if: success() || failure()
+        env:
+          LISTS: https://raw.githubusercontent.com/Ketho/BlizzardInterfaceResources
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/retail.lua" "$LISTS/live/Resources/GlobalAPI.lua"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mop.lua" "$LISTS/classic/Resources/GlobalAPI.lua"
+          result=0
+          lua5.1 scripts/check-api.lua retail "$RUNNER_TEMP/retail.lua" || result=1
+          lua5.1 scripts/check-api.lua mop "$RUNNER_TEMP/mop.lua" || result=1
+          exit $result
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build the package without uploading it
+        uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        with:
+          args: -d
+
+      - name: Validate the package
+        shell: pwsh
+        run: ./scripts/validate.ps1 -ZipPath (Get-ChildItem .release/*.zip | Select-Object -First 1).FullName

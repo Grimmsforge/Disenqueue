@@ -6,6 +6,7 @@ local _, ns = ...
 
 local C = ns.C
 local Theme = ns.Theme
+local L = ns.L
 
 local PANEL_WIDTH = 360
 local TITLE_BAR_HEIGHT = 48
@@ -59,9 +60,9 @@ local function createLockedRow(parent, index)
             GameTooltip:SetItemByID(self._itemID)
             GameTooltip:AddLine(" ")
             if self._isAuto then
-                GameTooltip:AddLine("Auto-blocked (failed to disenchant)", C.warning.r, C.warning.g, C.warning.b)
+                GameTooltip:AddLine(L("LOCKED_TOOLTIP_AUTO"), C.warning.r, C.warning.g, C.warning.b)
             end
-            GameTooltip:AddLine("Click to unlock", C.success.r, C.success.g, C.success.b)
+            GameTooltip:AddLine(L("LOCKED_TOOLTIP_UNLOCK"), C.success.r, C.success.g, C.success.b)
             GameTooltip:Show()
         end
     end)
@@ -73,7 +74,7 @@ local function createLockedRow(parent, index)
     -- Click to unlock
     row:SetScript("OnClick", function(self)
         if self._itemID then
-            local entry = DisenqueueDB.protectedItemIDs[self._itemID]
+            local entry = ns.GetProtectedItemIDs()[self._itemID]
             local name = (type(entry) == "table" and entry.name) or tostring(self._itemID)
             ns.ToggleLock(self._itemID, name)
         end
@@ -96,7 +97,7 @@ local function refreshLockedList()
     -- Collect and sort items
     local manualItems = {}
     local autoItems = {}
-    for itemID, entry in pairs(DisenqueueDB.protectedItemIDs) do
+    for itemID, entry in pairs(ns.GetProtectedItemIDs()) do
         local name = (type(entry) == "table" and entry.name) or tostring(itemID)
         local isAuto = (type(entry) == "table" and entry.autoProtected) or false
         if isAuto then
@@ -137,11 +138,11 @@ local function refreshLockedList()
             row._isAuto = entry.isAuto
 
             -- Icon
-            local icon = GetItemIcon(entry.itemID)
+            local icon = ns.APIAdapter.GetItemIcon(entry.itemID)
             row._iconTile:SetIcon(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 
             -- Quality color for border
-            local _, _, itemQuality = GetItemInfo(entry.itemID)
+            local _, _, itemQuality = ns.APIAdapter.GetItemInfo(entry.itemID)
             if itemQuality and ITEM_QUALITY_COLORS[itemQuality] then
                 local qc = ITEM_QUALITY_COLORS[itemQuality]
                 row._iconTile:SetQualityColor(qc.r, qc.g, qc.b)
@@ -178,7 +179,7 @@ local function refreshLockedList()
 
     -- Footer count
     if panel._footerCount then
-        panel._footerCount:SetText(("%d locked \194\183 %d auto-blocked"):format(#manualItems, #autoItems))
+        panel._footerCount:SetText(L("LOCKED_FOOTER_COUNT", #manualItems, #autoItems))
     end
 
     -- Show/hide empty state
@@ -258,7 +259,7 @@ local function createLockedPanel()
     -- Title
     local titleText = titleBar:CreateFontString(nil, "OVERLAY")
     titleText:SetFontObject(ns.Font.Title)
-    titleText:SetText("Locked Items")
+    titleText:SetText(L("LOCKED_TITLE"))
     titleText:SetPoint("LEFT", lockIcon, "RIGHT", 8, 0)
 
     -- Close button
@@ -274,18 +275,18 @@ local function createLockedPanel()
     local canShareLockedList = ns.HasCapability and ns.HasCapability("encodingUtil")
     importBtn:SetScript("OnClick", function()
         if not canShareLockedList then
-            ns.Chat("Import/Export is not available on this client version.")
+            ns.Chat(L("CORE_IMPORT_EXPORT_UNAVAILABLE"))
             return
         end
         ns.FireCallback("SHOW_IMPORT")
     end)
     importBtn:SetScript("OnEnter", function(self)
         ns.AnchorTooltip(self)
-        GameTooltip:AddLine("Import Locked List")
+        GameTooltip:AddLine(L("LOCKED_IMPORT_TITLE"))
         if canShareLockedList then
-            GameTooltip:AddLine("Paste an exported string to add items", 0.7, 0.7, 0.7, true)
+            GameTooltip:AddLine(L("LOCKED_IMPORT_HELP"), 0.7, 0.7, 0.7, true)
         else
-            GameTooltip:AddLine("Not available on this client version", C.warning.r, C.warning.g, C.warning.b, true)
+            GameTooltip:AddLine(L("LOCKED_UNAVAILABLE"), C.warning.r, C.warning.g, C.warning.b, true)
         end
         GameTooltip:Show()
     end)
@@ -297,7 +298,7 @@ local function createLockedPanel()
     exportBtn:SetPoint("RIGHT", importBtn, "LEFT", -4, 0)
     exportBtn:SetScript("OnClick", function()
         if not canShareLockedList then
-            ns.Chat("Import/Export is not available on this client version.")
+            ns.Chat(L("CORE_IMPORT_EXPORT_UNAVAILABLE"))
             return
         end
         local exportStr, itemCount = ns.ExportLockedList()
@@ -307,11 +308,11 @@ local function createLockedPanel()
     end)
     exportBtn:SetScript("OnEnter", function(self)
         ns.AnchorTooltip(self)
-        GameTooltip:AddLine("Export Locked List")
+        GameTooltip:AddLine(L("LOCKED_EXPORT_TITLE"))
         if canShareLockedList then
-            GameTooltip:AddLine("Copy a shareable string of your locked items", 0.7, 0.7, 0.7, true)
+            GameTooltip:AddLine(L("LOCKED_EXPORT_HELP"), 0.7, 0.7, 0.7, true)
         else
-            GameTooltip:AddLine("Not available on this client version", C.warning.r, C.warning.g, C.warning.b, true)
+            GameTooltip:AddLine(L("LOCKED_UNAVAILABLE"), C.warning.r, C.warning.g, C.warning.b, true)
         end
         GameTooltip:Show()
     end)
@@ -341,7 +342,7 @@ local function createLockedPanel()
 
     local favLabel = favHeader:CreateFontString(nil, "OVERLAY")
     favLabel:SetFontObject(ns.Font.SectionHeader)
-    favLabel:SetText("FAVORITES")
+    favLabel:SetText(L("LOCKED_FAVORITES"))
     favLabel:SetPoint("LEFT", favIcon, "RIGHT", 6, 0)
 
     favCountStr = favHeader:CreateFontString(nil, "OVERLAY")
@@ -352,7 +353,7 @@ local function createLockedPanel()
 
     local favHint = favHeader:CreateFontString(nil, "OVERLAY")
     favHint:SetFontObject(ns.Font.SlotLabel)
-    favHint:SetText("Never disenchant")
+    favHint:SetText(L("LOCKED_FAVORITES_HINT"))
     favHint:SetTextColor(C.textGhost.r, C.textGhost.g, C.textGhost.b)
     favHint:SetPoint("RIGHT", favHeader, "RIGHT", -14, 0)
 
@@ -370,7 +371,7 @@ local function createLockedPanel()
 
     local autoLabel = autoHeader:CreateFontString(nil, "OVERLAY")
     autoLabel:SetFontObject(ns.Font.SectionHeader)
-    autoLabel:SetText("AUTO-BLOCKED")
+    autoLabel:SetText(L("LOCKED_AUTO_BLOCKED"))
     autoLabel:SetPoint("LEFT", autoIcon, "RIGHT", 6, 0)
 
     autoCountStr = autoHeader:CreateFontString(nil, "OVERLAY")
@@ -381,7 +382,7 @@ local function createLockedPanel()
 
     local autoHint = autoHeader:CreateFontString(nil, "OVERLAY")
     autoHint:SetFontObject(ns.Font.SlotLabel)
-    autoHint:SetText("Bind-on-equip rule")
+    autoHint:SetText(L("LOCKED_AUTO_HINT"))
     autoHint:SetTextColor(C.textGhost.r, C.textGhost.g, C.textGhost.b)
     autoHint:SetPoint("RIGHT", autoHeader, "RIGHT", -14, 0)
 
@@ -405,7 +406,7 @@ local function createLockedPanel()
     local emptyText = listArea:CreateFontString(nil, "OVERLAY")
     emptyText:SetFontObject(ns.Font.BodyRegular)
     emptyText:SetPoint("CENTER")
-    emptyText:SetText("No locked items")
+    emptyText:SetText(L("LOCKED_EMPTY"))
     emptyText:SetTextColor(C.textMute.r, C.textMute.g, C.textMute.b)
     panel._emptyText = emptyText
 
@@ -429,7 +430,7 @@ local function createLockedPanel()
     listArea:EnableMouseWheel(true)
     listArea:SetScript("OnMouseWheel", function(_, delta)
         local totalItems = 0
-        for _ in pairs(DisenqueueDB.protectedItemIDs) do totalItems = totalItems + 1 end
+        for _ in pairs(ns.GetProtectedItemIDs()) do totalItems = totalItems + 1 end
         local maxScroll = math.max(0, totalItems - visibleRows)
         scrollOffset = scrollOffset - delta
         scrollOffset = math.max(0, math.min(scrollOffset, maxScroll))
@@ -459,7 +460,7 @@ local function createLockedPanel()
     -- Personality line (italic feel via lowercase + ellipsis)
     local personality = footer:CreateFontString(nil, "OVERLAY")
     personality:SetFontObject(ns.Font.SlotLabel)
-    personality:SetText("your sentimental side, organised")
+    personality:SetText(L("LOCKED_PERSONALITY"))
     personality:SetTextColor(1, 0.82, 0)
     personality:SetPoint("RIGHT", -14, 0)
 

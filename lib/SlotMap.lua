@@ -34,7 +34,7 @@ local INVTYPE_TO_SLOT = {
 -- Gets the slot label for an item link (uppercase display string)
 function ns.GetSlotLabel(itemLink)
     if not itemLink then return nil end
-    local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(itemLink)
+    local _, _, _, _, _, _, _, _, equipLoc = ns.APIAdapter.GetItemInfo(itemLink)
     if not equipLoc or equipLoc == "" then return nil end
     return INVTYPE_TO_SLOT[equipLoc] or equipLoc:gsub("INVTYPE_", "")
 end
@@ -42,7 +42,7 @@ end
 -- Gets the slot label for an item by ID
 function ns.GetSlotLabelByID(itemID)
     if not itemID then return nil end
-    local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(itemID)
+    local _, _, _, _, _, _, _, _, equipLoc = ns.APIAdapter.GetItemInfo(itemID)
     if not equipLoc or equipLoc == "" then return nil end
     return INVTYPE_TO_SLOT[equipLoc] or equipLoc:gsub("INVTYPE_", "")
 end

@@ -430,3 +430,6 @@ FodyWeavers.xsd
 
 # Build output
 dist/
+
+# BigWigs packager output
+.release/

@@ -1,6 +1,6 @@
 # WoW Lua Addon Development Reference
 
-> **Interface Version:** `120005` (Patch 12.0.0 — Midnight)
+> **Interface Version:** `120107` (Patch 12.1.7 — Midnight)
 > **Last Updated:** May 2026
 
 This document is mainly so I can keep track of relevant resources and things I've stumbled upon along the way, relevant to this add-on.
@@ -9,7 +9,7 @@ This document is mainly so I can keep track of relevant resources and things I'v
 
 ## Interface Version History & Release Notes
 
-- Midnight (12.0), Interface `120005`: [Patch 12.0.0 API changes](https://warcraft.wiki.gg/wiki/Patch_12.0.0/API_changes)
+- Midnight (12.1.7), Interface `120107`: [Patch 12.1.7 API changes](https://warcraft.wiki.gg/wiki/Patch_12.1.7/API_changes)
 - The War Within (11.1), Interface `110100`: [Patch 11.1.0 API changes](https://warcraft.wiki.gg/wiki/Patch_11.1.0/API_changes)
 - The War Within (11.0), Interface `110002`: [Patch 11.0.2 API changes](https://warcraft.wiki.gg/wiki/Patch_11.0.2/API_changes)
 - Dragonflight (10.0), Interface `100000`: [Patch 10.0.0 API changes](https://warcraft.wiki.gg/wiki/Patch_10.0.0/API_changes)
@@ -25,7 +25,7 @@ This document is mainly so I can keep track of relevant resources and things I'v
 ## TOC File Format
 
 ```toc
-## Interface: 120005
+## Interface: 120107
 ## Title: MyAddon
 ## Notes: Short description shown in addon list.
 ## Author: Your Name
@@ -117,85 +117,52 @@ end
 
 For performing protected actions (casting spells, using items) in response to hardware events:
 
-### Cast Spell on Bag Item (macro with PreClick guards)
+### Cast Spell on Bag Item (spell action with a bag target)
 
-The `/cast Spell\n/use BAG SLOT` macro pattern works because `/use` targets the
-item for the active spell cursor. The key is ensuring `/cast` **will succeed**
-before the macro fires — otherwise `/use` acts independently and can equip gear.
+Use `type=spell` with `target-bag` and `target-slot`. After the cast, Blizzard's
+`SecureTemplates.lua` uses the bag slot **only if** the game is waiting for an item
+target, so a failed cast cannot equip or use the item.
 
 ```lua
 local btn = CreateFrame("Button", "MySecureBtn", UIParent, "SecureActionButtonTemplate")
-btn:SetAttribute("type", "macro")
-btn:SetAttribute("macrotext", "")  -- Always start empty
+btn:SetAttribute("useOnKeyDown", true)  -- ignore the ActionButtonUseKeyDown CVar
 btn:RegisterForClicks("AnyDown")
 
--- Override a key to click this button
-SetOverrideBindingClick(btn, true, "MOUSEWHEELUP", "MySecureBtn")
-SetOverrideBindingClick(btn, true, "MOUSEWHEELDOWN", "MySecureBtn")
-
--- Clear when done
-ClearOverrideBindings(btn)
-```
-
-### CRITICAL: PreClick + PostClick Safety Pattern
-
-The macro is **only set for a single click** and cleared immediately after.
-PreClick validates that the spell will succeed before allowing the macro:
-
-```lua
--- Check that the spell will actually fire (not on GCD, not casting, not channeling)
-local function isSpellReady(spellName)
-    if UnitCastingInfo("player") or UnitChannelInfo("player") then
-        return false
-    end
-    local start, duration = GetSpellCooldown(spellName)
-    if start and start > 0 and duration > 0 then
-        return false  -- On GCD
-    end
-    return true
-end
-
 btn:SetScript("PreClick", function(self)
-    if InCombatLockdown() then
-        self:SetAttribute("macrotext", "")
-        return
-    end
-    if not isSpellReady("Disenchant") then
-        self:SetAttribute("macrotext", "")
-        return
-    end
-    -- Validate bag/slot item hasn't changed...
-    self:SetAttribute("macrotext", "/cast Disenchant\n/use " .. bag .. " " .. slot)
+    if InCombatLockdown() then return end
+    -- Validate casting, channeling, GCD, and that the slot still holds the item...
+    self:SetAttribute("type", "spell")
+    self:SetAttribute("spell", "Disenchant")
+    self:SetAttribute("target-bag", bag)
+    self:SetAttribute("target-slot", slot)
 end)
 
--- PostClick: ALWAYS clear the macro immediately after each click
+-- PostClick: disarm after each click
 btn:SetScript("PostClick", function(self)
-    if not InCombatLockdown() then
-        self:SetAttribute("macrotext", "")
-    end
+    if InCombatLockdown() then return end
+    self:SetAttribute("type", nil)
+    self:SetAttribute("spell", nil)
+    self:SetAttribute("target-bag", nil)
+    self:SetAttribute("target-slot", nil)
 end)
 ```
 
-### Why NOT type=spell + target-item?
+Release override bindings and disarm the button in `PLAYER_REGEN_DISABLED`. Lockdown
+starts after that event, so it is the last point where both are still allowed.
 
-The wiki documents `type=spell` + `target-item` as an atomic alternative:
+### Patterns to avoid
 
-```lua
-btn:SetAttribute("type", "spell")
-btn:SetAttribute("spell", "Disenchant")
-btn:SetAttribute("target-item", "0 1")  -- "bagID slotIndex"
-```
-
-In practice (retail 12.0+), `target-item` does **not reliably auto-target** the
-bag item. The spell enters targeting mode (cursor glows) but the item click never
-resolves. Use the guarded macro approach instead.
+- `/cast Spell\n/use BAG SLOT` macros: if the cast fails, `/use` still runs and can equip
+  the item.
+- `target-item = "bag slot"`: this goes through `SpellTargetItem`, and in practice
+  (retail 12.0+) the spell entered targeting mode but the item never resolved.
 
 **Rules:**
 
 - Cannot modify secure attributes during combat (`InCombatLockdown()`)
 - One hardware event = one action (Blizzard ToS)
 - Use `SecureActionButtonTemplate` for macro/spell/item types
-- Macro text must be empty between clicks (PostClick clears it)
+- The action must be disarmed between clicks (PostClick clears it)
 - PreClick must verify spell will succeed: check casting, channeling, AND GCD
 - `UnitCastingInfo` detects casts; `UnitChannelInfo` detects channels; `GetSpellCooldown` detects GCD
 
@@ -263,11 +230,9 @@ local _, _, _, _, _, _, _, _, _, _, _, classID, subClassID = GetItemInfo(itemLin
 
 Disenqueue now targets multiple WoW client families from one shared codebase.
 
-- Retail Live package: `release` artifact
-- Retail PTR/Beta package: `ptr` artifact
-- Classic MoP package: `classic-mop` artifact
+- One package covers Retail Live, Retail PTR, and Classic MoP. Its TOC lists all three interface versions.
 - Classic Era/Cata: detected but intentionally unsupported until dedicated adapters are added
-- Build artifacts package one adapter only, and TOC adapter lines are rewritten per variant
+- Both adapters are packaged, and each returns at once on the other client
 
 ### Compatibility Layer Rules
 
@@ -282,12 +247,7 @@ Disenqueue now targets multiple WoW client families from one shared codebase.
 - `encodingUtil`: guards locked list import/export feature.
 - `tooltipInfo`, `cSpellNamespace`, `cContainerNamespace`, `itemLocationAPI`: available for future wrapper normalization.
 
-### Release Checklist
-
-1. Run `scripts/build.ps1` and confirm `release`, `ptr`, and `classic-mop` artifacts were produced.
-2. Inspect each generated TOC and verify both interface value and adapter line are variant-correct.
-3. Smoke test one queue process cycle per supported flavor target.
-4. Confirm unsupported Classic flavors show a safe, explicit unsupported message without adapter errors.
+The release steps are in `README.md`.
 
 ---
 
@@ -402,7 +362,7 @@ ag:Stop()
 5. **`InCombatLockdown()`** — Always check before modifying secure frame attributes.
 6. **Item info caching** — `GetItemInfo()` may return nil on first call for uncached items. Use `Item:CreateFromItemLink()` callback or scan twice.
 7. **`/cast + /use` macro can equip gear** — If `/cast` fails (GCD, casting, channeling), `/use BAG SLOT` fires independently and equips items. Fix: use `isSpellReady()` check in PreClick (validates casting, channeling, AND GCD via `GetSpellCooldown`) so the macro only fires when the spell WILL succeed.
-8. **`type=spell` + `target-item` broken in retail** — The wiki documents this as atomic cast-on-item, but in retail 12.0+ it does not reliably auto-target the bag item. The spell enters targeting mode but `target-item` never resolves. Use guarded macro approach instead.
+8. **`type=spell` + `target-item` broken in retail** — The wiki documents this as atomic cast-on-item, but in retail 12.0+ it does not reliably auto-target the bag item. The spell enters targeting mode but `target-item` never resolves. Use `target-bag` + `target-slot` instead.
 9. **`UnitCastingInfo` vs `UnitChannelInfo`** — `UnitCastingInfo("player")` only detects casts, NOT channels. If the player is channeling, `/cast` fails. Always check BOTH in PreClick guards.
 10. **GCD check** — After a cast completes, there may be a brief GCD. `GetSpellCooldown(spellName)` returns `(start, duration)` where `start > 0` means on cooldown/GCD. Check this to prevent scrolling during GCD from firing `/use`.
 11. **PostClick for safety** — Always clear `macrotext` in PostClick. The macro should only exist for the single frame of click processing. Between hardware events, the button must be empty.

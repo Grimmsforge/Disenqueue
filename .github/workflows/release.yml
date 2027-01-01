@@ -1,0 +1,65 @@
+name: Release
+
+# Pushing a tag such as v1.2.0 builds one package for every supported client and uploads it
+# to CurseForge, Wago and GitHub. A tag containing "alpha" or "beta" is marked as such.
+#
+# Setup, under Settings > Secrets and variables > Actions:
+#   variables: CF_PROJECT_ID, WAGO_PROJECT_ID
+#   secrets:   CF_API_TOKEN, WAGO_API_TOKEN
+# A site without both of its values is skipped with a warning.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the GitHub release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the packager reads the tag history
+
+      - name: Check that the tag matches the add-on version
+        run: |
+          version=$(sed -n 's/^## Version: *\([0-9.]*\).*/\1/p' Disenqueue.toc)
+          case "$GITHUB_REF_NAME" in
+            "v$version" | "v$version-"*) ;;
+            *) echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Disenqueue.toc"; exit 1 ;;
+          esac
+          if ! grep -qF "## [$version]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no entry for $version"; exit 1
+          fi
+
+      - name: Choose upload sites
+        id: sites
+        env:
+          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID }}
+          WAGO_PROJECT_ID: ${{ vars.WAGO_PROJECT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+        run: |
+          args=""
+          if [[ -n "$CF_PROJECT_ID" && -n "$CF_API_TOKEN" ]]; then args+=" -p $CF_PROJECT_ID"
+          else echo "::warning::Not uploading to CurseForge: CF_PROJECT_ID or CF_API_TOKEN is not set"; fi
+          if [[ -n "$WAGO_PROJECT_ID" && -n "$WAGO_API_TOKEN" ]]; then args+=" -a $WAGO_PROJECT_ID"
+          else echo "::warning::Not uploading to Wago: WAGO_PROJECT_ID or WAGO_API_TOKEN is not set"; fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+
+      - name: Package and upload
+        uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        with:
+          args: ${{ steps.sites.outputs.args }}
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+          GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
